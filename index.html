@@ -76,12 +76,13 @@ textarea{font-size:1rem;text-align:left}
 <div id="app"></div>
 <script>
 // Parámetros del reto (se pueden cambiar aquí)
-const N=10, LIMIT=60, PASSH=9, MASTER=3, KEY='retoSumas.v2';
+const N=15, LIMIT=60, PASSP=90, PASSH=Math.ceil(N*PASSP/100), MASTER=3, KEY='retoSumas.v2';
 const app=document.getElementById('app'),$=id=>document.getElementById(id);
 const G=[[29,'FATAL','😵','var(--bad)'],[49,'MUY MAL','😟','#f76707'],[69,'MAL','😐','#d9a000'],[89,'BIEN','🙂','var(--good)'],[100,'MUY BIEN','🎉','var(--good)']];
 let DB={users:[]},canSave=true,fx=true,AC=null,cur=null,Q,i,hits,fails,val,t0,timer,over=true,scr,streak=0;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const grade=h=>G.find(x=>h*10<=x[0]);
+const pct=(h,n)=>Math.round(h/(n||N)*100);
+const grade=(h,n)=>G.find(x=>pct(h,n)<=x[0]);
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const fecha=d=>new Date(d).toLocaleString('es-ES',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
 const fxText=ico=>(fx?'🔊':'🔇')+(ico?'':fx?' Sonido: sí':' Sonido: no');
@@ -91,7 +92,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){canSav
 function msg(t,c){const f=$('fb');if(f){f.textContent=t;f.className='fb '+(c||'')}}
 function shuffle(a){for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]]}return a}
 function stop(){clearInterval(timer);over=true}
-function passes(u){return u.games.filter(g=>g.h>=PASSH).length}
+function passes(u){return u.games.filter(g=>pct(g.h,g.n||10)>=PASSP).length}
 
 // Sonido, vibración y animaciones
 function ctx(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
@@ -165,12 +166,12 @@ function hist(){
   const u=DB.users[cur],g=u.games;let body;
   if(!g.length)body='<p>Aún no hay partidas. ¡A jugar!</p>';
   else{
-    const avg=(g.reduce((s,x)=>s+x.h,0)/g.length).toFixed(1).replace('.',','),cnt={};
+    const avg=Math.round(g.reduce((s,x)=>s+x.h/(x.n||10),0)/g.length*100),cnt={};
     g.forEach(x=>x.f.forEach(([a,b])=>{const k=Math.min(a,b)+'x'+Math.max(a,b);cnt[k]=(cnt[k]||0)+1}));
     const top=Object.entries(cnt).sort((x,y)=>y[1]-x[1]).slice(0,5);
-    body=`<p>Media: <b>${avg}</b> aciertos de ${N} en ${g.length} ${g.length==1?'partida':'partidas'}</p>`+
+    body=`<p>Media: <b>${avg} %</b> de aciertos en ${g.length} ${g.length==1?'partida':'partidas'}</p>`+
       (top.length?`<h3>Las que más se fallan</h3><ul>${top.map(([k,c])=>{const[a,b]=k.split('x').map(Number);return`<li>${a} + ${b} = <b>${a+b}</b> <span>(${c} ${c==1?'vez':'veces'})</span></li>`}).join('')}</ul>`:'')+
-      `<h3>Últimas partidas</h3><ul>${g.slice().reverse().slice(0,20).map(x=>{const r=grade(x.h);return`<li><span>${fecha(x.d)}</span> <b style="color:${r[3]}">${x.h}/${N}</b> ${r[2]} ${r[1]} <span>${fmt(x.t||0)}</span></li>`}).join('')}</ul>`;
+      `<h3>Últimas partidas</h3><ul>${g.slice().reverse().slice(0,20).map(x=>{const r=grade(x.h,x.n||10);return`<li><span>${fecha(x.d)}</span> <b style="color:${r[3]}">${x.h}/${x.n||10}</b> ${r[2]} ${r[1]} <span>${fmt(x.t||0)}</span></li>`}).join('')}</ul>`;
   }
   app.innerHTML=`<div class="card"><h2>Historial de ${esc(u.name)}</h2></div><div class="card rev">${body}</div><button class="big" data-a="user">Volver</button>`;
 }
@@ -199,8 +200,8 @@ function merge(d){
     if(!t){t={name:nm,games:[]};DB.users.push(t)}
     const have=new Set(t.games.map(x=>x.d));
     for(const x of u.games){
-      if(!x||!Number.isFinite(x.d)||!(x.h>=0&&x.h<=N)||!Array.isArray(x.f)||have.has(x.d))continue;
-      t.games.push({d:x.d,h:Math.round(x.h),t:Number.isFinite(x.t)?x.t:0,f:x.f.filter(y=>Array.isArray(y)&&y.length===3&&y.every(Number.isFinite)).slice(0,N)});
+      if(!x||!Number.isFinite(x.d)||!(x.h>=0&&x.h<=(Number.isFinite(x.n)?x.n:10))||!Array.isArray(x.f)||have.has(x.d))continue;
+      t.games.push({d:x.d,h:Math.round(x.h),n:Number.isFinite(x.n)?x.n:10,t:Number.isFinite(x.t)?x.t:0,f:x.f.filter(y=>Array.isArray(y)&&y.length===3&&y.every(Number.isFinite)).slice(0,N)});
       have.add(x.d);add++;
     }
     t.games.sort((p,q)=>p.d-q.d);
@@ -261,8 +262,8 @@ function check(){
 function finish(all){
   if(over)return;
   stop();
-  const t=Math.min(LIMIT,(performance.now()-t0)/1000),u=DB.users[cur],p=hits*10,g=grade(hits);
-  u.games.push({d:Date.now(),h:hits,t:Math.round(t),f:fails.map(f=>[f.a,f.b,f.n])});
+  const t=Math.min(LIMIT,(performance.now()-t0)/1000),u=DB.users[cur],p=pct(hits),g=grade(hits);
+  u.games.push({d:Date.now(),h:hits,n:N,t:Math.round(t),f:fails.map(f=>[f.a,f.b,f.n])});
   if(u.games.length>200)u.games.shift();
   save();
   const ps=passes(u);
